@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SeaMap PH — Seagrass Mapping System</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --navy:    #1a2744;
+      --navy-d:  #111c35;
+      --navy-l:  #243358;
+      --accent:  #e8a020;
+      --green:   #2e7d52;
+      --green-l: #3da066;
+      --red:     #c0392b;
+      --white:   #ffffff;
+      --offwhite:#f7f8fa;
+      --border:  #dde3ec;
+      --muted:   #7a8aaa;
+      --nav-h:   52px;
+    }
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    html, body { width:100%; height:100%; overflow:hidden; }
+    body { font-family:'Open Sans',sans-serif; }
+
+    /* ── NAVBAR ── */
+    #navbar {
+      position:fixed; top:0; left:0; right:0; z-index:2000;
+      height:var(--nav-h); background:var(--navy-d);
+      display:flex; align-items:center;
+      border-bottom:2px solid var(--accent);
+      box-shadow:0 2px 10px rgba(0,0,0,0.4);
+    }
+    .nav-brand {
+      height:100%; padding:0 18px;
+      background:var(--navy);
+      display:flex; align-items:center; gap:10px;
+      border-right:1px solid rgba(255,255,255,0.07);
+    }
+    .nav-brand-logo {
+      width:32px; height:32px; background:var(--accent);
+      border-radius:6px; display:flex; align-items:center;
+      justify-content:center; font-size:1rem; flex-shrink:0;
+    }
+    .nav-brand-name { font-size:1rem; font-weight:700; color:var(--white); letter-spacing:0.3px; }
+    .nav-brand-sub  { font-size:0.6rem; color:var(--accent); text-transform:uppercase; letter-spacing:1px; font-weight:600; }
+    .nav-links { display:flex; height:100%; padding:0 10px; }
+    .nav-link {
+      height:100%; padding:0 16px; border:none; background:none;
+      font-size:0.75rem; font-weight:600; color:rgba(255,255,255,0.5);
+      text-transform:uppercase; letter-spacing:0.5px; cursor:pointer;
+      border-bottom:3px solid transparent; margin-bottom:-2px;
+      transition:all 0.15s; font-family:'Open Sans',sans-serif;
+    }
+    .nav-link:hover  { color:rgba(255,255,255,0.85); }
+    .nav-link.active { color:var(--white); border-bottom-color:var(--accent); }
+    .nav-right { margin-left:auto; padding:0 16px; display:flex; align-items:center; gap:12px; }
+    .nav-inst  { text-align:right; font-size:0.67rem; color:rgba(255,255,255,0.4); line-height:1.5; }
+    .nav-inst strong { color:rgba(255,255,255,0.7); }
+    .nav-live  { width:8px; height:8px; border-radius:50%; background:#4cde8a; flex-shrink:0; animation:pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(76,222,138,0.4)}50%{box-shadow:0 0 0 5px rgba(76,222,138,0)} }
+
+    /* ── MAP full screen ── */
+    #map {
+      position:fixed;
+      top:var(--nav-h); left:0; right:0; bottom:0;
+      z-index:1;
+    }
+
+    /* ── FLOATING PANEL ── */
+    #panel {
+      position:fixed;
+      top:calc(var(--nav-h) + 12px);
+      left:12px;
+      bottom:44px;
+      width:300px;
+      z-index:1000;
+      border-radius:8px;
+      overflow:hidden;
+      display:flex; flex-direction:column;
+      box-shadow:0 4px 28px rgba(0,0,0,0.28);
+    }
+    .panel-head {
+      background:var(--navy);
+      padding:11px 14px;
+      border-bottom:2px solid var(--accent);
+      flex-shrink:0;
+    }
+    .panel-head-title {
+      font-size:0.82rem; font-weight:700; color:var(--white);
+      text-transform:uppercase; letter-spacing:0.6px;
+      display:flex; align-items:center; gap:7px;
+    }
+    .panel-head-sub { font-size:0.65rem; color:rgba(255,255,255,0.4); margin-top:2px; padding-left:20px; }
+
+    /* tabs */
+    .panel-tabs { background:var(--navy-l); display:flex; flex-shrink:0; }
+    .ptab {
+      flex:1; padding:8px 4px; text-align:center;
+      font-size:0.67rem; font-weight:700; color:rgba(255,255,255,0.4);
+      cursor:pointer; text-transform:uppercase; letter-spacing:0.4px;
+      border-bottom:2px solid transparent; transition:all 0.15s;
+      font-family:'Open Sans',sans-serif; border:none; background:none;
+    }
+    .ptab:hover  { color:rgba(255,255,255,0.7); }
+    .ptab.active { color:var(--white); border-bottom-color:var(--accent); background:rgba(255,255,255,0.04); }
+
+    /* body */
+    .panel-body {
+      background:var(--white); flex:1; overflow-y:auto;
+      padding:14px; display:flex; flex-direction:column; gap:11px;
+    }
+    .panel-body::-webkit-scrollbar { width:3px; }
+    .panel-body::-webkit-scrollbar-thumb { background:#ccc; border-radius:3px; }
+
+    /* ── blocks ── */
+    .block {
+      border:1px solid var(--border); border-radius:6px;
+      overflow:hidden; background:var(--offwhite);
+    }
+    .block-head {
+      padding:7px 11px; background:var(--white);
+      border-bottom:1px solid var(--border);
+      display:flex; align-items:center; gap:7px;
+    }
+    .block-num {
+      width:18px; height:18px; border-radius:50%;
+      background:var(--navy); color:var(--white);
+      font-size:0.65rem; font-weight:700;
+      display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    }
+    .block-num.done { background:var(--green); }
+    .block-title { font-size:0.7rem; font-weight:700; color:var(--navy); text-transform:uppercase; letter-spacing:0.5px; }
+    .block-body  { padding:10px 11px; }
+    .hint { font-size:0.71rem; color:var(--muted); margin-bottom:8px; line-height:1.5; }
+
+    /* draw buttons */
+    .draw-row { display:flex; gap:5px; }
+    .dbtn {
+      flex:1; padding:7px 4px; border-radius:5px;
+      border:1.5px solid var(--border); background:var(--white);
+      font-size:0.7rem; font-weight:600; color:var(--navy);
+      cursor:pointer; text-align:center; transition:all 0.15s;
+      font-family:'Open Sans',sans-serif;
+    }
+    .dbtn span { display:block; font-size:1rem; margin-bottom:1px; }
+    .dbtn:hover        { border-color:var(--navy); }
+    .dbtn.active       { background:var(--navy); color:var(--white); border-color:var(--navy); }
+    .dbtn.active-green { background:var(--green); color:var(--white); border-color:var(--green); }
+
+    /* drawn badge */
+    .drawn-badge {
+      display:none; margin-top:7px;
+      background:#edf7f2; border:1px solid #b8dfc8;
+      border-radius:5px; padding:6px 9px;
+      font-size:0.71rem; color:var(--green); font-weight:600;
+      align-items:center; gap:5px;
+    }
+    .drawn-badge.show { display:flex; }
+    .clr-btn {
+      margin-left:auto; padding:2px 6px;
+      border:1px solid var(--red); border-radius:3px;
+      font-size:0.63rem; color:var(--red); background:none;
+      cursor:pointer; font-family:'Open Sans',sans-serif;
+    }
+
+    /* date */
+    .date-row { display:flex; gap:6px; }
+    .dg { flex:1; }
+    .dg label { display:block; font-size:0.64rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.3px; margin-bottom:3px; }
+    .dg input  { width:100%; padding:6px 7px; border-radius:4px; border:1.5px solid var(--border); font-size:0.72rem; color:var(--navy); font-family:'Open Sans',sans-serif; outline:none; }
+    .dg input:focus { border-color:var(--navy); }
+
+    /* model */
+    .model-list { display:flex; flex-direction:column; gap:5px; }
+    .mopt {
+      display:flex; align-items:center; gap:8px;
+      padding:7px 9px; border-radius:5px;
+      border:1.5px solid var(--border); background:var(--white);
+      cursor:pointer; transition:all 0.15s; user-select:none;
+    }
+    .mopt:hover { border-color:var(--navy); }
+    .mopt.sel   { border-color:var(--navy); background:#f0f3f9; }
+    .mopt input { accent-color:var(--navy); }
+    .mopt-name  { font-weight:700; font-size:0.76rem; color:var(--navy); }
+    .mopt-sub   { font-size:0.66rem; color:var(--muted); }
+    .mbadge     { margin-left:auto; font-size:0.63rem; font-weight:700; padding:2px 6px; border-radius:20px; white-space:nowrap; }
+    .mb-rf  { background:#d4edd8; color:#1a5c2e; }
+    .mb-svm { background:#d4e3f5; color:#1a3a6e; }
+    .mb-xgb { background:#fef3d0; color:#7a5000; }
+    .best   { font-size:0.58rem; background:var(--accent); color:#000; padding:1px 3px; border-radius:2px; font-weight:700; margin-left:3px; }
+
+    /* run button */
+    .btn-run {
+      width:100%; padding:11px; border-radius:6px;
+      background:var(--navy); color:var(--white);
+      border:none; font-size:0.84rem; font-weight:700;
+      cursor:pointer; font-family:'Open Sans',sans-serif;
+      display:flex; align-items:center; justify-content:center; gap:7px;
+      transition:all 0.18s; box-shadow:0 2px 8px rgba(26,39,68,0.22);
+      flex-shrink:0;
+    }
+    .btn-run:hover:not(:disabled) { background:var(--navy-l); transform:translateY(-1px); }
+    .btn-run:disabled { opacity:0.35; cursor:not-allowed; transform:none !important; }
+
+
+    /* ── Sentinel-2 image list (scene picker) ── */
+    .cloud-row { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:0.66rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.3px; }
+    .cloud-row input { width:58px; padding:5px 6px; border-radius:4px; border:1.5px solid var(--border); font-size:0.72rem; color:var(--navy); font-family:'Open Sans',sans-serif; }
+    .btn-find { width:100%; margin-top:8px; padding:8px; border-radius:6px; border:1.5px solid var(--navy); background:var(--white); color:var(--navy); font-size:0.76rem; font-weight:700; cursor:pointer; font-family:'Open Sans',sans-serif; }
+    .btn-find:hover:not(:disabled) { background:var(--navy); color:var(--white); }
+    .btn-find:disabled { opacity:0.5; cursor:wait; }
+    .chip-row { display:flex; flex-wrap:wrap; gap:5px; margin:10px 0 8px; }
+    .chip { background:#e3e6ec; border-radius:12px; padding:3px 9px; font-size:0.62rem; font-weight:700; color:#1a1a1a; }
+    .scene-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:0.7rem; font-weight:700; color:var(--navy); }
+    .scene-all { display:flex; align-items:center; gap:6px; cursor:pointer; }
+    .scene-all input { width:16px; height:16px; accent-color:var(--navy); cursor:pointer; }
+    .scene-sort { font-weight:600; color:var(--muted); }
+    .scene-sort select { margin-left:4px; padding:3px 5px; border:1.5px solid var(--border); border-radius:4px; font-size:0.68rem; color:var(--navy); font-family:'Open Sans',sans-serif; }
+    .scene-scroll { max-height:430px; overflow-y:auto; padding-right:2px; }
+    .scene-counter { margin-top:6px; font-size:0.74rem; font-weight:800; color:var(--navy); }
+    .scene-counter span { font-weight:600; color:var(--muted); }
+    .scene-head { display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px; font-size:0.68rem; color:var(--muted); }
+    .scene-head a { color:var(--navy); font-weight:700; cursor:pointer; text-decoration:underline; margin-left:8px; }
+    .scene-card { background:#f3f3f3; border-radius:10px; padding:10px 10px 8px; margin-bottom:8px; }
+    .scene-top { display:flex; gap:9px; align-items:flex-start; }
+    .scene-top input[type=checkbox] { width:16px; height:16px; margin-top:2px; flex-shrink:0; accent-color:var(--navy); cursor:pointer; }
+    .scene-info { flex:1; min-width:0; }
+    .scene-name { font-size:0.7rem; font-weight:800; color:#111; word-break:break-all; line-height:1.3; }
+    .scene-meta { margin-top:5px; font-size:0.64rem; color:#8a8a8a; font-weight:600; }
+    .scene-thumb { width:64px; height:64px; border-radius:4px; object-fit:cover; background:#dcdcdc; flex-shrink:0; }
+    .scene-foot { display:flex; justify-content:flex-end; margin-top:6px; padding-top:6px; border-top:1px solid #dcdcdc; }
+    .scene-btn { background:#d9d9d9; border:none; border-radius:12px; padding:3px 10px; font-size:0.64rem; font-weight:700; color:#222; cursor:pointer; font-family:'Open Sans',sans-serif; }
+    .scene-details { display:none; margin-top:6px; font-size:0.62rem; color:#555; line-height:1.5; word-break:break-all; }
+    .scene-note { font-size:0.64rem; color:var(--muted); margin-top:4px; line-height:1.4; }
+
+    /* loading */
+    .load-box {
+      display:none; text-align:center;
+      background:var(--offwhite); border:1px solid var(--border);
+      border-radius:6px; padding:18px;
+    }
+    .spinner {
+      width:32px; height:32px; margin:0 auto 8px;
+      border:3px solid var(--border); border-top-color:var(--navy);
+      border-radius:50%; animation:spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .load-t { font-size:0.78rem; font-weight:600; color:var(--navy); }
+    .load-s { font-size:0.68rem; color:var(--muted); margin-top:2px; }
+
+    /* results */
+    .results-empty { font-size:0.75rem; color:var(--muted); text-align:center; padding:20px 0; }
+    .res-bar {
+      background:var(--navy); color:var(--white);
+      padding:9px 11px; border-radius:6px; margin-bottom:9px;
+    }
+    .res-bar-name { font-weight:700; font-size:0.82rem; }
+    .res-bar-sub  { font-size:0.66rem; opacity:0.55; margin-top:1px; }
+    .kgrid { display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-bottom:8px; }
+    .kcard { background:var(--white); border:1px solid var(--border); border-radius:5px; padding:8px; text-align:center; }
+    .kcard.wide { grid-column:1/-1; }
+    .kv { font-size:1.15rem; font-weight:700; color:var(--navy); }
+    .kl { font-size:0.6rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.3px; margin-top:1px; }
+    .leg-row { display:flex; gap:12px; font-size:0.71rem; margin:5px 0 8px; }
+    .leg     { display:flex; align-items:center; gap:4px; }
+    .leg-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+    .btn-rep {
+      width:100%; padding:8px; border-radius:5px;
+      border:1.5px solid var(--navy); background:none; color:var(--navy);
+      font-size:0.76rem; font-weight:700; cursor:pointer;
+      font-family:'Open Sans',sans-serif; transition:all 0.15s;
+      display:flex; align-items:center; justify-content:center; gap:5px;
+    }
+    .btn-rep:hover { background:var(--navy); color:var(--white); }
+    .ts { font-size:0.63rem; color:var(--muted); text-align:right; margin-top:5px; }
+    .exp-title { font-size:0.7rem; font-weight:700; color:var(--navy); text-transform:uppercase; letter-spacing:.4px; margin:12px 0 5px; }
+    .exp-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
+    .exp-grid .btn-rep { padding:7px 4px; font-size:0.7rem; }
+    .btn-rep.primary { background:var(--navy); color:var(--white); }
+    .btn-rep.primary:hover { opacity:.88; }
+    .btn-rep:disabled { opacity:.45; cursor:not-allowed; }
+    .cmp-sel { width:100%; padding:6px; font-size:0.72rem; border:1px solid #cbd5e1; border-radius:5px; margin-bottom:6px; font-family:'Open Sans',sans-serif; }
+    .exp-hint { font-size:0.66rem; color:var(--muted); line-height:1.45; margin-bottom:6px; }
+
+    /* GEE box */
+    .gee-wrap { display:none; margin-top:8px; }
+    .gee-wrap.show { display:block; }
+    .gee-code {
+      background:#0d1b2a; color:#4cde8a;
+      font-family:monospace; font-size:0.63rem;
+      padding:9px; border-radius:5px;
+      max-height:100px; overflow-y:auto;
+      white-space:pre-wrap; word-break:break-all;
+      border:1px solid rgba(76,222,138,0.15); line-height:1.5;
+    }
+    .btn-copy {
+      width:100%; margin-top:5px; padding:7px;
+      background:var(--navy); color:var(--white);
+      border:none; border-radius:5px; cursor:pointer;
+      font-size:0.73rem; font-weight:600;
+      font-family:'Open Sans',sans-serif; transition:background 0.15s;
+    }
+    .btn-copy:hover { background:var(--navy-l); }
+    .gee-steps {
+      margin-top:7px; font-size:0.68rem; color:var(--muted);
+      line-height:1.8; background:var(--offwhite);
+      padding:8px; border-radius:5px;
+      border-left:3px solid var(--accent);
+    }
+
+    /* ── BOTTOM LEGEND BAR — PRISM style ── */
+    #legendBar {
+      position:fixed; bottom:0; left:0; right:0; z-index:900;
+      height:38px; background:rgba(17,28,53,0.93);
+      backdrop-filter:blur(8px);
+      border-top:1px solid rgba(255,255,255,0.07);
+      display:flex; align-items:center; gap:18px; padding:0 16px;
+    }
+    .lb-title { font-size:0.65rem; font-weight:700; color:rgba(255,255,255,0.45); text-transform:uppercase; letter-spacing:0.5px; }
+    .lb-items { display:flex; gap:14px; }
+    .lb-item  { display:flex; align-items:center; gap:5px; font-size:0.7rem; color:rgba(255,255,255,0.75); }
+    .lb-sw    { width:13px; height:13px; border-radius:3px; }
+    .lb-right { margin-left:auto; font-size:0.64rem; color:rgba(255,255,255,0.3); }
+
+    /* ── MAP TIP ── */
+    #mapTip {
+      position:fixed; bottom:48px; right:12px; z-index:950;
+      background:rgba(17,28,53,0.9); backdrop-filter:blur(6px);
+      color:var(--white); padding:7px 12px; border-radius:6px;
+      font-size:0.7rem; border-left:3px solid var(--accent);
+      max-width:250px; line-height:1.5; pointer-events:none;
+      transition:opacity 0.3s;
+    }
+    #mapTip b { color:var(--accent); }
+
+    /* ── DRAW TOOLBAR override ── */
+    .leaflet-draw-toolbar a { background-color:var(--navy) !important; color:var(--white) !important; }
+    .leaflet-draw-toolbar a:hover { background-color:var(--navy-l) !important; }
+
+    /* Classification overlay: allow the browser to smooth/anti-alias the
+       image when it's scaled onto the map, instead of forcing hard,
+       blocky "pixelated" edges. Combined with the backend's upscaling +
+       Gaussian smoothing, this gives rounded, organic-looking class
+       boundaries instead of a "Minecraft" staircase look. */
+    .seagrass-overlay-crisp {
+      image-rendering: auto;
+    }
+    /* 'pixel' output style: keep each 10 m pixel as a sharp square (like GEE) at any zoom */
+    .seagrass-overlay-pixel {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* ── DATA PRODUCTS VIEW ── */
+    #productsView {
+      position:fixed;
+      top:var(--nav-h); left:0; right:0; bottom:0;
+      z-index:800;
+      background:var(--offwhite);
+      overflow-y:auto;
+      display:none;
+    }
+    #productsView.show { display:block; }
+    .dp-wrap { max-width:920px; margin:0 auto; padding:32px 24px 60px; }
+    .dp-hero {
+      background:var(--navy); border-radius:10px; padding:26px 28px;
+      color:var(--white); margin-bottom:24px;
+      border-left:5px solid var(--accent);
+    }
+    .dp-hero h1 { font-size:1.3rem; font-weight:700; margin-bottom:6px; }
+    .dp-hero p  { font-size:0.8rem; color:rgba(255,255,255,0.65); line-height:1.6; max-width:640px; }
+    .dp-section { margin-bottom:26px; }
+    .dp-section h2 {
+      font-size:0.78rem; font-weight:700; color:var(--navy);
+      text-transform:uppercase; letter-spacing:0.6px;
+      border-left:4px solid var(--accent); padding-left:10px;
+      margin-bottom:12px;
+    }
+    .dp-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+    .dp-card {
+      background:var(--white); border:1px solid var(--border); border-radius:8px;
+      padding:16px 18px;
+    }
+    .dp-card-title { font-size:0.8rem; font-weight:700; color:var(--navy); margin-bottom:5px; display:flex; align-items:center; gap:7px; }
+    .dp-card-desc  { font-size:0.71rem; color:var(--muted); line-height:1.6; }
+    .dp-card-meta  { margin-top:9px; font-size:0.65rem; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap; }
+    .dp-tag {
+      background:var(--offwhite); border:1px solid var(--border); border-radius:4px;
+      padding:2px 7px; font-weight:700; color:var(--navy);
+    }
+    .dp-table { width:100%; border-collapse:collapse; background:var(--white); border-radius:8px; overflow:hidden; border:1px solid var(--border); }
+    .dp-table th {
+      background:var(--navy); color:var(--white); text-align:left;
+      padding:9px 12px; font-size:0.68rem; text-transform:uppercase; letter-spacing:0.4px;
+    }
+    .dp-table td { padding:8px 12px; font-size:0.75rem; color:var(--navy); border-bottom:1px solid var(--border); }
+    .dp-table tr:last-child td { border-bottom:none; }
+    .dp-table tr:nth-child(even) td { background:var(--offwhite); }
+    .dp-legend-row { display:flex; gap:16px; flex-wrap:wrap; background:var(--white); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+    .dp-legend-item { display:flex; align-items:center; gap:7px; font-size:0.76rem; color:var(--navy); font-weight:600; }
+    .dp-legend-sw { width:15px; height:15px; border-radius:4px; flex-shrink:0; }
+    .dp-stat-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+    .dp-stat { background:var(--white); border:1px solid var(--border); border-radius:8px; padding:14px; text-align:center; }
+    .dp-stat-v { font-size:1.4rem; font-weight:700; color:var(--navy); }
+    .dp-stat-l { font-size:0.63rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.3px; margin-top:2px; }
+    .dp-btn-back {
+      display:inline-flex; align-items:center; gap:6px;
+      background:var(--navy); color:var(--white); border:none;
+      padding:8px 16px; border-radius:6px; font-size:0.75rem; font-weight:700;
+      cursor:pointer; font-family:'Open Sans',sans-serif; margin-top:6px;
+    }
+    .dp-btn-back:hover { background:var(--navy-l); }
+
+    /* ── ABOUT VIEW ── */
+    #aboutView {
+      position:fixed;
+      top:var(--nav-h); left:0; right:0; bottom:0;
+      z-index:800;
+      background:var(--offwhite);
+      overflow-y:auto;
+      display:none;
+    }
+    #aboutView.show { display:block; }
+    .ab-team-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+    .ab-team-card {
+      background:var(--white); border:1px solid var(--border); border-radius:8px;
+      padding:16px 18px; text-align:center;
+    }
+    .ab-team-avatar {
+      width:52px; height:52px; border-radius:50%; margin:0 auto 10px;
+      background:var(--navy); color:var(--white);
+      display:flex; align-items:center; justify-content:center;
+      font-size:1.2rem; font-weight:700;
+    }
+    .ab-team-name { font-size:0.8rem; font-weight:700; color:var(--navy); }
+    .ab-team-role { font-size:0.68rem; color:var(--muted); margin-top:3px; }
+    .ab-timeline { display:flex; flex-direction:column; gap:0; }
+    .ab-tl-item { display:flex; gap:14px; padding:10px 0; border-bottom:1px solid var(--border); }
+    .ab-tl-item:last-child { border-bottom:none; }
+    .ab-tl-dot { width:9px; height:9px; border-radius:50%; background:var(--accent); margin-top:5px; flex-shrink:0; }
+    .ab-tl-label { font-size:0.75rem; font-weight:700; color:var(--navy); }
+    .ab-tl-desc  { font-size:0.71rem; color:var(--muted); margin-top:2px; line-height:1.5; }
+
+    /* ── PORTAL HOME / SUPPORT (CopPhil-style layout) ── */
+    #homeView, #supportView {
+      position:fixed; top:var(--nav-h); left:0; right:0; bottom:0; z-index:800;
+      background:var(--offwhite); overflow-y:auto; display:none;
+    }
+    #homeView.show, #supportView.show { display:block; }
+    .hm-hero { background:linear-gradient(135deg,var(--navy-d),var(--navy)); color:var(--white); padding:56px 24px 48px; border-bottom:4px solid var(--accent); }
+    .hm-hero-in { max-width:1040px; margin:0 auto; display:grid; grid-template-columns:1.3fr 1fr; gap:36px; align-items:center; }
+    .hm-kicker { font-size:0.68rem; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:var(--accent); margin-bottom:10px; }
+    .hm-hero h1 { font-size:2rem; line-height:1.2; font-weight:700; margin-bottom:14px; }
+    .hm-hero p { font-size:0.88rem; line-height:1.7; color:rgba(255,255,255,0.72); max-width:560px; }
+    .hm-cta { display:flex; gap:10px; margin-top:22px; flex-wrap:wrap; }
+    .hm-btn { padding:10px 20px; border-radius:6px; border:none; font:700 0.78rem 'Open Sans',sans-serif; cursor:pointer; background:var(--accent); color:var(--navy-d); }
+    .hm-btn.ghost { background:transparent; color:var(--white); border:1px solid rgba(255,255,255,0.35); }
+    .hm-btn:hover { filter:brightness(1.08); }
+    .hm-stats { display:grid; gap:12px; }
+    .hm-stat { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.14); border-radius:10px; padding:14px 18px; }
+    .hm-stat-v { font-size:1.7rem; font-weight:700; color:var(--accent); line-height:1.1; }
+    .hm-stat-l { font-size:0.7rem; letter-spacing:0.6px; text-transform:uppercase; color:rgba(255,255,255,0.65); margin-top:3px; }
+    .hm-main { max-width:1040px; margin:0 auto; padding:40px 24px 20px; }
+    .hm-main h2 { font-size:1.15rem; color:var(--navy); margin-bottom:6px; }
+    .hm-sub { font-size:0.78rem; color:var(--muted); margin-bottom:18px; }
+    .hm-services { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:16px; margin-bottom:40px; }
+    .hm-card { background:var(--white); border:1px solid var(--border); border-radius:10px; padding:22px; display:flex; flex-direction:column; gap:10px; border-top:3px solid var(--green); }
+    .hm-card-ic { font-size:1.6rem; }
+    .hm-card h3 { font-size:0.95rem; color:var(--navy); }
+    .hm-card p { font-size:0.76rem; line-height:1.6; color:#4b5a78; flex:1; }
+    .hm-card button { align-self:flex-start; padding:8px 14px; border-radius:6px; border:1px solid var(--navy); background:var(--white); color:var(--navy); font:700 0.72rem 'Open Sans',sans-serif; cursor:pointer; }
+    .hm-card button:hover { background:var(--navy); color:var(--white); }
+    .hm-impl { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:40px; }
+    .hm-chip { background:var(--white); border:1px solid var(--border); border-radius:8px; padding:12px 16px; font-size:0.76rem; color:var(--navy); }
+    .hm-chip b { display:block; font-size:0.8rem; }
+    .hm-foot { background:var(--navy-d); color:rgba(255,255,255,0.7); padding:28px 24px; font-size:0.72rem; line-height:1.7; }
+    .hm-foot-in { max-width:1040px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:20px; }
+    .hm-foot b { color:var(--white); display:block; margin-bottom:4px; }
+    .hm-foot a { color:var(--accent); cursor:pointer; text-decoration:none; display:block; }
+    .hm-attr { max-width:1040px; margin:16px auto 0; padding-top:12px; border-top:1px solid rgba(255,255,255,0.12); font-size:0.66rem; color:rgba(255,255,255,0.5); }
+    .sp-item { background:var(--white); border:1px solid var(--border); border-radius:8px; margin-bottom:10px; }
+    .sp-item summary { cursor:pointer; padding:14px 18px; font-size:0.82rem; font-weight:700; color:var(--navy); }
+    .sp-item div { padding:0 18px 16px; font-size:0.77rem; line-height:1.7; color:#4b5a78; }
+    @media (max-width:820px) { .hm-hero-in { grid-template-columns:1fr; } .hm-hero h1 { font-size:1.5rem; } }
+    @media (max-width:820px) {
+      .nav-inst, .nav-brand-sub, .nav-brand-name { display:none; }
+      .nav-brand { padding:0 12px; }
+      .nav-links { overflow-x:auto; flex:1; }
+      .nav-link { white-space:nowrap; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<div id="navbar">
+  <div class="nav-brand" style="cursor:pointer" onclick="showView('home')">
+    <div class="nav-brand-logo">🌿</div>
+    <div>
+      <div class="nav-brand-name">SeaMap PH</div>
+      <div class="nav-brand-sub">Seagrass Mapping System</div>
+    </div>
+  </div>
+  <div class="nav-links">
+    <button class="nav-link active" id="nav-home" onclick="showView('home')">Home</button>
+    <button class="nav-link" id="nav-mapping" onclick="showView('mapping')">Map Explorer</button>
+    <button class="nav-link" id="nav-products" onclick="showView('products')">Data Products</button>
+    <button class="nav-link" id="nav-about" onclick="showView('about')">Knowledgebase</button>
+    <button class="nav-link" id="nav-support" onclick="showView('support')">Support</button>
+  </div>
+  <div class="nav-right">
+  <div class="nav-inst">
+    <strong>Bohol Island State University</strong><br/>
+    Candijay Campus · College of Sciences
+  </div>
+  <div class="nav-live"></div>
+  <!-- ADD THIS -->
+  <a href="/logout" style="
+    padding: 5px 14px;
+    background: rgba(248,113,113,0.12);
+    border: 1px solid rgba(248,113,113,0.35);
+    border-radius: 6px;
+    color: #f87171;
+    text-decoration: none;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    transition: background 0.2s;
+  " onmouseover="this.style.background='rgba(248,113,113,0.25)'"
+     onmouseout="this.style.background='rgba(248,113,113,0.12)'">
+    ⏻ Logout
+  </a>
+  </div>
+</div>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- FLOATING PANEL -->
+<div id="panel">
+  <div class="panel-head">
+    <div class="panel-head-title">🗺️ Mapping Controls</div>
+    <div class="panel-head-sub">Draw area · Select model · Classify</div>
+  </div>
+  <div class="panel-tabs">
+    <button class="ptab active" onclick="tab('controls')">Controls</button>
+    <button class="ptab" onclick="tab('results')">Results</button>
+    <button class="ptab" onclick="tab('gee')">GEE Script</button>
+  </div>
+
+  <!-- TAB: Controls -->
+  <div class="panel-body" id="tab-controls">
+
+    <!-- Step 1: Draw -->
+    <div class="block">
+      <div class="block-head">
+        <div class="block-num" id="n1">1</div>
+        <div class="block-title">Draw Study Area</div>
+      </div>
+      <div class="block-body">
+        <div class="hint">Draw a polygon or rectangle anywhere in the Philippines.</div>
+        <div class="draw-row">
+          <button class="dbtn" id="btn-poly" onclick="startDraw('polygon')">
+            <span>⬡</span>Polygon
+          </button>
+          <button class="dbtn" id="btn-rect" onclick="startDraw('rectangle')">
+            <span>▭</span>Rectangle
+          </button>
+          <button class="dbtn" onclick="clearAll()">
+            <span>🗑</span>Clear
+          </button>
+        </div>
+        <div class="drawn-badge" id="drawn-badge">
+          ✅ Area defined
+          <span id="drawn-pts" style="font-weight:400;color:#555;font-size:0.67rem;font-family:monospace;"></span>
+          <button class="clr-btn" onclick="clearAll()">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Date -->
+    <div class="block">
+      <div class="block-head">
+        <div class="block-num" id="n2">2</div>
+        <div class="block-title">Date Range</div>
+      </div>
+      <div class="block-body">
+        <div class="date-row">
+          <div class="dg"><label>From</label><input type="date" id="dateFrom" value="2025-01-01"/></div>
+          <div class="dg"><label>To</label>  <input type="date" id="dateTo"   value="2026-01-01"/></div>
+        </div>
+        <div class="cloud-row">Max cloud <input type="number" id="maxCloud" value="20" min="0" max="100"/> %</div>
+        <button class="btn-find" id="findBtn" onclick="findScenes()">🛰️ Find Sentinel-2 images</button>
+        <div id="sceneWrap" style="display:none;">
+          <div class="chip-row" id="sceneChips"></div>
+          <div class="scene-bar">
+            <label class="scene-all"><input type="checkbox" id="sceneAll" onchange="selectAllScenes(this.checked)"/> All</label>
+            <label class="scene-sort">Sort:
+              <select id="sceneSort" onchange="renderScenes()">
+                <option value="date">Sensing date</option>
+                <option value="cloud">Cloud cover</option>
+              </select>
+            </label>
+          </div>
+          <div id="sceneList" class="scene-scroll"></div>
+          <div class="scene-counter" id="sceneCounter">0 of 0 products selected</div>
+          <div class="scene-note" id="sceneNote"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Run -->
+    <button class="btn-run" id="runBtn" onclick="runClassify()" disabled>
+      🔍 Classify Seagrass
+    </button>
+
+    <div class="load-box" id="loadBox">
+      <div class="spinner"></div>
+      <div class="load-t">Classifying seagrass areas...</div>
+      <div class="load-s" id="loadSub">Running XGBoost model</div>
+    </div>
+
+  </div>
+
+  <!-- TAB: Results -->
+  <div class="panel-body" id="tab-results" style="display:none;">
+    <div class="results-empty" id="res-empty">No results yet. Draw an area and run classification.</div>
+    <div id="res-content" style="display:none;">
+      <div class="res-bar">
+        <div class="res-bar-name" id="r-name">—</div>
+        <div class="res-bar-sub"  id="r-sub">—</div>
+        <div class="res-bar-sub"  id="r-daterange">—</div>
+      </div>
+      <div class="kgrid">
+        <div class="kcard"><div class="kv" id="r-pct">—</div><div class="kl">Seagrass Coverage %</div></div>
+        <div class="kcard"><div class="kv" id="r-ha">—</div><div class="kl">Seagrass Area (ha)</div></div>
+        <div class="kcard wide"><div class="kv" id="r-total" style="font-size:0.9rem;">—</div><div class="kl">Total Pixels</div></div>
+      </div>
+      <div class="leg-row">
+        <div class="leg"><div class="leg-dot" style="background:#28a050;"></div>Seagrass</div>
+        <div class="leg"><div class="leg-dot" style="background:transparent;border:1.5px dashed #94a3b8;"></div>Land (masked)</div>
+        <div class="leg"><div class="leg-dot" style="background:#fae196;"></div>Sand</div>
+        <div class="leg"><div class="leg-dot" style="background:#145aaa;"></div>Water</div>
+      </div>
+      <div class="scene-bar" style="margin-top:12px;"><span>🛰️ Images used</span></div>
+      <div id="usedList" class="scene-scroll"></div>
+      <div class="scene-counter" id="usedCounter"></div>
+      <div class="exp-title">🗺️ Export map of this area</div>
+      <div class="exp-grid">
+        <button class="btn-rep" onclick="exportMap('png')">🖼️ Map (PNG)</button>
+        <button class="btn-rep" onclick="exportMap('shp')">🧩 Shapefile (.zip)</button>
+        <button class="btn-rep" onclick="exportMap('geojson')">📍 AOI (GeoJSON)</button>
+        <button class="btn-rep" onclick="exportMap('csv')">📊 Stats (CSV)</button>
+      </div>
+      <button class="btn-rep" onclick="exportMap('zip')">📦 Download everything (.zip)</button>
+
+      <div class="exp-title">📄 Report</div>
+      <button class="btn-rep primary" onclick="downloadReport()">📄 Generate report (.docx)</button>
+      <div class="exp-hint" style="margin-top:6px;">Includes the map, class areas, images used, and limitations.</div>
+
+      <div class="exp-title">🔁 Compare with another date range</div>
+      <div class="exp-hint" id="cmpHint">Run the same drawn area again with different dates (without redrawing it), then pick the earlier run here.</div>
+      <select class="cmp-sel" id="cmpSelect" style="display:none;"></select>
+      <button class="btn-rep" id="cmpBtn" onclick="downloadComparison()" disabled>📄 Comparison report (.docx)</button>
+      <div class="ts" id="r-ts"></div>
+    </div>
+  </div>
+
+  <!-- TAB: GEE Script -->
+  <div class="panel-body" id="tab-gee" style="display:none;">
+    <div class="block">
+      <div class="block-head">
+        <div class="block-num">📡</div>
+        <div class="block-title">GEE Export Script</div>
+      </div>
+      <div class="block-body">
+        <div class="hint">Use this script to export real Sentinel-2 data from your drawn area.</div>
+        <div id="gee-empty" style="font-size:0.72rem;color:var(--muted);">Draw a study area first to generate the script.</div>
+        <div class="gee-wrap" id="geeWrap">
+          <div class="gee-code" id="geeCode"></div>
+          <button class="btn-copy" id="copyBtn" onclick="copyGEE()">📋 Copy Script → Open GEE</button>
+          <div class="gee-steps">
+            1. Copy the script above<br/>
+            2. Open <b>code.earthengine.google.com</b><br/>
+            3. Paste → Run → Tasks tab → Run<br/>
+            4. Download CSV from Google Drive
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- BOTTOM LEGEND BAR -->
+<div id="legendBar">
+  <div class="lb-title">Legend</div>
+  <div class="lb-items">
+    <div class="lb-item"><div class="lb-sw" style="background:#28a050;"></div>Seagrass</div>
+    <div class="lb-item"><div class="lb-sw" style="background:transparent;border:1.5px dashed #94a3b8;"></div>Land (masked)</div>
+    <div class="lb-item"><div class="lb-sw" style="background:#fae196;"></div>Sand</div>
+    <div class="lb-item"><div class="lb-sw" style="background:#145aaa;"></div>Water</div>
+    <div class="lb-item"><div class="lb-sw" style="background:rgba(46,204,138,0.25);border:1.5px solid #2ecc8a;"></div>Study Area</div>
+  </div>
+  <div class="lb-right">Sentinel-2 · 10m · Google Earth Engine · BISU Candijay</div>
+</div>
+
+<!-- MAP STATUS TIP -->
+<div id="mapTip">Draw your study area anywhere along the <b>Bohol</b> coastline</div>
+
+<!-- HOME VIEW (portal landing page) -->
+<div id="homeView">
+  <div class="hm-hero"><div class="hm-hero-in">
+    <div>
+      <div class="hm-kicker">Coastal Marine Habitat Monitoring · Bohol</div>
+      <h1>We provide Bohol with access to seagrass maps from Copernicus Sentinel-2.</h1>
+      <p>SeaMap PH turns free, open Sentinel-2 satellite imagery into seagrass, sand, water and land maps
+      for the Bohol coastline. Draw an area, pick the satellite scenes, and get a classified habitat map and
+      area statistics in minutes.</p>
+      <div class="hm-cta">
+        <button class="hm-btn" onclick="showView('mapping')">Open Map Explorer</button>
+        <button class="hm-btn ghost" onclick="showView('about')">How it works</button>
+      </div>
+    </div>
+    <div class="hm-stats">
+      <div class="hm-stat"><div class="hm-stat-v" id="hm-areas">—</div><div class="hm-stat-l">Areas classified</div></div>
+      <div class="hm-stat"><div class="hm-stat-v" id="hm-users">—</div><div class="hm-stat-l">Registered users</div></div>
+      <div class="hm-stat"><div class="hm-stat-v" id="hm-ha">—</div><div class="hm-stat-l">Seagrass mapped (ha)</div></div>
+    </div>
+  </div></div>
+
+  <div class="hm-main">
+    <h2>Our Services</h2>
+    <div class="hm-sub">Everything in one place: explore the map, read about the data, and learn how the maps are made.</div>
+    <div class="hm-services">
+      <div class="hm-card"><div class="hm-card-ic">🗺️</div><h3>Map Explorer</h3>
+        <p>Draw an area along the Bohol coast, choose Sentinel-2 scenes and a date range, and classify every 10 m pixel into seagrass, sand, water or land.</p>
+        <button onclick="showView('mapping')">Open Map Explorer</button></div>
+      <div class="hm-card"><div class="hm-card-ic">📦</div><h3>Data Products</h3>
+        <p>The satellite data source, spectral processing pipeline and trained classifier behind the maps, with the study area covered.</p>
+        <button onclick="showView('products')">View Data Products</button></div>
+      <div class="hm-card"><div class="hm-card-ic">📚</div><h3>Knowledgebase</h3>
+        <p>The project background, methodology and limitations: what the model was trained on and how far the results can be trusted.</p>
+        <button onclick="showView('about')">Read the Knowledgebase</button></div>
+    </div>
+
+    <h2>Implemented by</h2>
+    <div class="hm-sub">Developed as a thesis project.</div>
+    <div class="hm-impl">
+      <div class="hm-chip"><b>Bohol Island State University</b>Candijay Campus · College of Sciences</div>
+    </div>
+  </div>
+
+  <div class="hm-foot"><div class="hm-foot-in">
+    <div><b>SeaMap PH</b>Seagrass Mapping System<br/>Bohol Island State University, Candijay Campus</div>
+    <div><b>Explore</b>
+      <a onclick="showView('mapping')">Map Explorer</a><a onclick="showView('products')">Data Products</a>
+      <a onclick="showView('about')">Knowledgebase</a><a onclick="showView('support')">Support</a></div>
+    <div><b>Contact</b><span id="hm-contact">See the Support page.</span></div>
+  </div>
+  <div class="hm-attr">Contains modified Copernicus Sentinel data. SeaMap PH is an independent academic project and is not an official service of the Copernicus programme, ESA or PhilSA.</div></div>
+</div>
+
+<!-- SUPPORT VIEW -->
+<div id="supportView">
+  <div class="dp-wrap">
+    <div class="dp-hero"><h1>🛟 Support</h1>
+      <p>Answers to common questions about drawing areas, reading the results and the limits of the maps.</p></div>
+    <details class="sp-item" open><summary>How do I classify an area?</summary><div>Open <b>Map Explorer</b>, draw a polygon along the Bohol coastline, choose a date range (and optionally tick specific Sentinel-2 scenes), then click <b>Classify Seagrass</b>. Keep the area to a few kilometres across so it runs reliably.</div></details>
+    <details class="sp-item"><summary>Why was my area rejected?</summary><div>The centre of the polygon must fall inside the Bohol coastal study area. Areas drawn far inland or outside Bohol are not accepted.</div></details>
+    <details class="sp-item"><summary>What do the colours mean?</summary><div>Green is seagrass, pale yellow is sand, blue is water, and land is left transparent (masked) so the satellite basemap shows through.</div></details>
+    <details class="sp-item"><summary>I got no result or an empty map</summary><div>The pixels were probably masked as cloud. Widen the date range, raise the maximum cloud cover, or tick scenes that look clear in the scene list.</div></details>
+    <details class="sp-item"><summary>How reliable are the maps outside Cogtong Bay?</summary><div>The classifier was trained mainly on Cogtong Bay, Candijay data. Elsewhere in Bohol the results are extrapolations: water clarity, substrate and coastal conditions can differ. Treat them as a guide and check against field observations. The Knowledgebase explains the details.</div></details>
+    <details class="sp-item"><summary>Can I reproduce a map in Google Earth Engine?</summary><div>Yes. After classifying, open the <b>GEE Script</b> tab in the Map Explorer panel to copy the script that builds the same composite.</div></details>
+    <details class="sp-item"><summary>Who do I contact?</summary><div id="sp-contact">SeaMap PH is maintained by the project team at Bohol Island State University, Candijay Campus, College of Sciences.</div></details>
+  </div>
+</div>
+
+<!-- DATA PRODUCTS VIEW -->
+<div id="productsView">
+  <div class="dp-wrap">
+
+    <div class="dp-hero">
+      <h1>📦 Data Products</h1>
+      <p>The datasets, spectral processing pipeline, and trained classifier behind SeaMap PH's
+      seagrass classification for Cogtong Bay, Candijay, Bohol.</p>
+    </div>
+
+    <div class="dp-section">
+      <h2>Model Performance</h2>
+      <div class="dp-stat-row" id="dp-stats">
+        <div class="dp-stat"><div class="dp-stat-v" id="dp-algo">—</div><div class="dp-stat-l">Algorithm</div></div>
+        <div class="dp-stat"><div class="dp-stat-v" id="dp-n">—</div><div class="dp-stat-l">Training Samples</div></div>
+      </div>
+    </div>
+
+    <div class="dp-section">
+      <h2>Satellite Data Source</h2>
+      <div class="dp-cards">
+        <div class="dp-card">
+          <div class="dp-card-title">🛰️ Sentinel-2 Surface Reflectance</div>
+          <div class="dp-card-desc">Cloud-masked (COPERNICUS/S2_SR_HARMONIZED), median-composited
+          per query over the selected date range. 10 m spatial resolution.</div>
+          <div class="dp-card-meta">
+            <span class="dp-tag">10m/px</span>
+            <span class="dp-tag">Cloud &lt; 20%</span>
+            <span class="dp-tag">Google Earth Engine</span>
+          </div>
+        </div>
+        <div class="dp-card">
+          <div class="dp-card-title">📍 Study Area — Bohol Coastline</div>
+          <div class="dp-card-desc">Classification is supported anywhere along the Bohol
+          coastline (mainland + Panglao). <b>Note:</b> the model was trained and validated
+          only on Cogtong Bay, Candijay data — predictions elsewhere on Bohol are
+          extrapolations and may be less reliable.</div>
+          <div class="dp-card-meta">
+            <span class="dp-tag">9.47–10.22°N</span>
+            <span class="dp-tag">123.72–124.68°E</span>
+          </div>
+        </div>
+        <div class="dp-card">
+          <div class="dp-card-title">🌱 Field Survey Ground-Truth</div>
+          <div class="dp-card-desc">In-situ transect/quadrat survey points across multiple sites
+          in Candijay and Mabini, Bohol, used to train and validate the classifier.</div>
+          <div class="dp-card-meta">
+            <span class="dp-tag">4,785 survey points</span>
+            <span class="dp-tag">6 sites</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dp-section">
+      <h2>Spectral Features (13)</h2>
+      <table class="dp-table">
+        <tr><th>Feature</th><th>Description</th></tr>
+        <tr><td>B2, B3, B4</td><td>Blue, Green, Red — visible spectrum reflectance</td></tr>
+        <tr><td>B5, B6, B7</td><td>Red-edge bands — vegetation structure sensitivity</td></tr>
+        <tr><td>B8</td><td>Near-infrared — vegetation/water boundary contrast</td></tr>
+        <tr><td>B11, B12</td><td>Short-wave infrared — moisture &amp; substrate discrimination</td></tr>
+        <tr><td>NDVI</td><td>Normalized Difference Vegetation Index</td></tr>
+        <tr><td>NDWI</td><td>Normalized Difference Water Index</td></tr>
+        <tr><td>DII_23</td><td>Lyzenga Depth-Invariant Index (Blue–Green) — removes water-depth effects</td></tr>
+        <tr><td>DII_24</td><td>Lyzenga Depth-Invariant Index (Blue–Red) — removes water-depth effects</td></tr>
+      </table>
+    </div>
+
+    <div class="dp-section">
+      <h2>Output Classes</h2>
+      <div class="dp-legend-row">
+        <div class="dp-legend-item"><div class="dp-legend-sw" style="background:#28a050;"></div>Seagrass</div>
+        <div class="dp-legend-item"><div class="dp-legend-sw" style="background:transparent;border:1.5px dashed #94a3b8;"></div>Land (masked)</div>
+        <div class="dp-legend-item"><div class="dp-legend-sw" style="background:#fae196;"></div>Sand</div>
+        <div class="dp-legend-item"><div class="dp-legend-sw" style="background:#145aaa;"></div>Water <span style="font-weight:400;color:var(--muted);">(incl. fishponds)</span></div>
+      </div>
+    </div>
+
+    <div class="dp-section">
+      <h2>Exports</h2>
+      <div class="dp-cards">
+        <div class="dp-card">
+          <div class="dp-card-title">📄 Classification Report (PDF)</div>
+          <div class="dp-card-desc">Run a classification on the Mapping tab, then use
+          "Generate Report" in the Results panel to export a printable PDF summary.</div>
+        </div>
+        <div class="dp-card">
+          <div class="dp-card-title">📡 GEE Export Script</div>
+          <div class="dp-card-desc">After drawing a study area, open the GEE Script tab to copy a
+          ready-to-run Earth Engine script for exporting raw Sentinel-2 data for that area.</div>
+        </div>
+      </div>
+    </div>
+
+    <button class="dp-btn-back" onclick="showView('mapping')">← Back to Mapping</button>
+
+  </div>
+</div>
+
+<!-- ABOUT VIEW -->
+<div id="aboutView">
+  <div class="dp-wrap">
+
+    <div class="dp-hero">
+      <h1>🌿 About SeaMap PH</h1>
+      <p>A satellite-based seagrass mapping system developed as an undergraduate thesis project,
+      applying remote sensing and machine learning to support coastal resource monitoring in
+      Cogtong Bay, Candijay, Bohol.</p>
+    </div>
+
+    <div class="dp-section">
+      <h2>The Project</h2>
+      <div class="dp-card">
+        <div class="dp-card-desc" style="font-size:0.76rem; line-height:1.8;">
+          Seagrass meadows are critical coastal ecosystems — nursery grounds for fish, carbon sinks,
+          and natural coastline stabilizers — but they're difficult and time-consuming to survey by
+          hand across large areas. SeaMap PH combines free Sentinel-2 satellite imagery, Google Earth
+          Engine processing, and a trained multi-class classifier (Land / Sand / Seagrass / Water)
+          to estimate seagrass coverage and extent for any drawn area within its trained study
+          region, in minutes instead of days of fieldwork.
+        </div>
+      </div>
+    </div>
+
+    <div class="dp-section">
+      <h2>Institution</h2>
+      <div class="dp-cards">
+        <div class="dp-card">
+          <div class="dp-card-title">🏫 Bohol Island State University</div>
+          <div class="dp-card-desc">Candijay Campus · College of Sciences</div>
+        </div>
+        <div class="dp-card">
+          <div class="dp-card-title">📍 Study Site</div>
+          <div class="dp-card-desc">Cogtong Bay, Candijay, Bohol, Philippines — with field
+          validation data also drawn from sites in Mabini, Bohol.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dp-section">
+      <h2>Methodology Timeline</h2>
+      <div class="ab-timeline">
+        <div class="ab-tl-item">
+          <div class="ab-tl-dot"></div>
+          <div>
+            <div class="ab-tl-label">Field Survey</div>
+            <div class="ab-tl-desc">In-situ transect/quadrat data collection across coastal sites — percent cover, canopy height, substrate type, species composition.</div>
+          </div>
+        </div>
+        <div class="ab-tl-item">
+          <div class="ab-tl-dot"></div>
+          <div>
+            <div class="ab-tl-label">Satellite Data Processing</div>
+            <div class="ab-tl-desc">Sentinel-2 surface reflectance retrieval and cloud masking via Google Earth Engine; spectral bands matched to survey GPS points.</div>
+          </div>
+        </div>
+        <div class="ab-tl-item">
+          <div class="ab-tl-dot"></div>
+          <div>
+            <div class="ab-tl-label">Feature Engineering</div>
+            <div class="ab-tl-desc">NDVI, NDWI, and Lyzenga depth-invariant indices (DII_23, DII_24) computed to correct for water-depth effects on reflectance.</div>
+          </div>
+        </div>
+        <div class="ab-tl-item">
+          <div class="ab-tl-dot"></div>
+          <div>
+            <div class="ab-tl-label">Data Cleaning</div>
+            <div class="ab-tl-desc">Outlier removal, deduplication, class balancing — including folding fishpond/aquaculture samples into the Water class to resolve a Water/Seagrass confusion.</div>
+          </div>
+        </div>
+        <div class="ab-tl-item">
+          <div class="ab-tl-dot"></div>
+          <div>
+            <div class="ab-tl-label">Model Training</div>
+            <div class="ab-tl-desc">Random Forest, SVM, and XGBoost compared via hyperparameter search and cross-validation; best-performing model deployed to this app.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dp-section">
+      <h2>Tech Stack</h2>
+      <div class="dp-legend-row">
+        <span class="dp-tag">Flask</span>
+        <span class="dp-tag">Google Earth Engine</span>
+        <span class="dp-tag">XGBoost</span>
+        <span class="dp-tag">scikit-learn</span>
+        <span class="dp-tag">Leaflet.js</span>
+        <span class="dp-tag">Sentinel-2</span>
+      </div>
+    </div>
+
+    <button class="dp-btn-back" onclick="showView('mapping')">← Back to Mapping</button>
+
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<script>
+
+// ── MAP INIT ──────────────────────────────────────────────
+const sat = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { attribution:'© Esri', maxZoom:19 }
+);
+const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { attribution:'© OpenStreetMap', maxZoom:19 }
+);
+const map = L.map('map', { layers:[sat], zoomControl:false }).setView([9.83, 124.3], 10);
+L.control.zoom({ position:'topright' }).addTo(map);
+// Kept as a variable (not a bare .addTo chain) so band layers can be
+// added/removed dynamically after each Classify run via .addOverlay()/.removeLayer().
+const layersControl = L.control.layers(
+  { 'Satellite (Esri)': sat, 'Street Map (OSM)': osm },
+  {}
+).addTo(map);
+L.control.scale({ position:'bottomright', imperial:false }).addTo(map);
+
+// Study area boundary — whole Bohol Province (mainland + Panglao). NOTE:
+// the model was trained/validated only on Cogtong Bay, Candijay data —
+// predictions elsewhere on Bohol's coast are extrapolations and may be
+// less accurate than the reported 95.8% (see Data Products tab).
+const STUDY_AREA_BOUNDS = [[9.47, 123.72],
+                            [10.22, 124.68]];
+L.rectangle(STUDY_AREA_BOUNDS, {
+  color: '#facc15', weight: 2, dashArray: '6,4', fill: false
+}).addTo(map).bindTooltip('Study area — Bohol coastline (model trained on Cogtong Bay data)', { sticky:true });
+map.setView([9.83, 124.3], 10);
+
+const drawnItems = new L.FeatureGroup().addTo(map);
+const pointLayer = L.layerGroup();
+
+let drawHandler  = null;
+let drawnShape   = null;
+let selMdl       = 'xgb';
+let lastResult   = null;
+
+// ── VIEW SWITCHING (Mapping / Data Products / About) ────────
+function showView(view) {
+  const mapping  = ['map','panel','legendBar','mapTip'].map(id => document.getElementById(id));
+  const views    = { home:'homeView', products:'productsView', about:'aboutView', support:'supportView' };
+  const navIds   = { home:'nav-home', mapping:'nav-mapping', products:'nav-products', about:'nav-about', support:'nav-support' };
+
+  mapping.forEach(el => el.style.display = (view === 'mapping') ? '' : 'none');
+  Object.entries(views).forEach(([v, id]) => document.getElementById(id).classList.toggle('show', v === view));
+
+  Object.entries(navIds).forEach(([v, id]) => {
+    document.getElementById(id).classList.toggle('active', v === view);
+  });
+
+  if (view === 'mapping') setTimeout(() => map.invalidateSize(), 50);
+  if (view === 'home') loadPortalStats();
+}
+
+// ── PORTAL STATS (home page counters, from the database) ──
+function loadPortalStats() {
+  fetch('/api/stats').then(r => r.json()).then(s => {
+    document.getElementById('hm-areas').textContent = Number(s.areas_classified).toLocaleString();
+    document.getElementById('hm-users').textContent = Number(s.users).toLocaleString();
+    document.getElementById('hm-ha').textContent    = Number(s.seagrass_ha).toLocaleString(undefined, {maximumFractionDigits: 1});
+    if (s.contact_email) {
+      const a = '<a href="mailto:' + encodeURI(s.contact_email) + '">' + s.contact_email.replace(/[<>&"]/g, '') + '</a>';
+      document.getElementById('hm-contact').innerHTML = a;
+      document.getElementById('sp-contact').innerHTML += ' Email: ' + a + '.';
+    }
+  }).catch(() => {});
+}
+
+// ── TABS ──────────────────────────────────────────────────
+const TABS = ['controls','results','gee'];
+function tab(t) {
+  TABS.forEach((x,i) => {
+    document.getElementById('tab-' + x).style.display = 'none';
+    document.querySelectorAll('.ptab')[i].classList.remove('active');
+  });
+  document.getElementById('tab-' + t).style.display = 'flex';
+  document.querySelectorAll('.ptab')[TABS.indexOf(t)].classList.add('active');
+}
+
+// ── DRAW ──────────────────────────────────────────────────
+function startDraw(type) {
+  if (drawHandler) { drawHandler.disable(); drawHandler = null; }
+  document.querySelectorAll('.dbtn').forEach(b => b.classList.remove('active','active-green'));
+
+  const shapeOpts = { color:'#2ecc8a', fillColor:'#2ecc8a', fillOpacity:0.12, weight:2 };
+  if (type === 'polygon') {
+    drawHandler = new L.Draw.Polygon(map, { shapeOptions: shapeOpts });
+    document.getElementById('btn-poly').classList.add('active-green');
+  } else {
+    drawHandler = new L.Draw.Rectangle(map, { shapeOptions: shapeOpts });
+    document.getElementById('btn-rect').classList.add('active-green');
+  }
+  drawHandler.enable();
+  tip('Click on the map to start drawing. Double-click to finish polygon.');
+}
+
+map.on(L.Draw.Event.CREATED, e => {
+  drawnItems.clearLayers();
+  drawnItems.addLayer(e.layer);
+  drawnShape = e.layer;
+
+  const bounds = e.layer.getBounds();
+  const c = bounds.getCenter();
+  document.getElementById('drawn-pts').textContent = `${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}`;
+  document.getElementById('drawn-badge').classList.add('show');
+  document.getElementById('n1').classList.add('done');
+  document.getElementById('runBtn').disabled = false;
+  document.querySelectorAll('.dbtn').forEach(b => b.classList.remove('active','active-green'));
+  map.fitBounds(bounds, { padding:[60,60] });
+  tip('✅ Study area defined! Click <b>Classify Seagrass</b> to run.');
+});
+
+function clearAll() {
+  drawnItems.clearLayers();
+  pointLayer.clearLayers();
+  if (map.hasLayer(pointLayer)) map.removeLayer(pointLayer);
+  overlayLayerRef = null;
+  plotBandLayers(null, null, null);
+  drawnShape = null;
+  if (drawHandler) { drawHandler.disable(); drawHandler = null; }
+  document.querySelectorAll('.dbtn').forEach(b => b.classList.remove('active','active-green'));
+  document.getElementById('drawn-badge').classList.remove('show');
+  document.getElementById('n1').classList.remove('done');
+  document.getElementById('runBtn').disabled = true;
+  resetScenes();
+  document.getElementById('gee-empty').style.display = 'block';
+  document.getElementById('geeWrap').classList.remove('show');
+  tip('Zoom to any coastal area in the <b>Philippines</b> and draw your study area');
+}
+
+// ── CLASSIFY ──────────────────────────────────────────────
+function runClassify() {
+  if (!drawnShape) { alert('Draw a study area first!'); return; }
+
+  const ll    = drawnShape.getLatLngs();
+  const flat  = Array.isArray(ll[0]) && ll[0].length && typeof ll[0][0] === 'object' && ll[0][0].lat !== undefined ? ll[0] : ll;
+  const coords = flat.map(p => [p.lng, p.lat]);
+
+  document.getElementById('loadBox').style.display = 'block';
+  document.getElementById('runBtn').disabled = true;
+  document.getElementById('loadSub').textContent = 'Running ' + { rf:'Random Forest', svm:'SVM', xgb:'XGBoost' }[selMdl];
+
+  fetch('/predict_polygon', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({
+      coordinates: coords,
+      model: selMdl,
+      date_from: document.getElementById('dateFrom').value,
+      date_to:   document.getElementById('dateTo').value,
+      scene_ids: getSelectedScenes(),
+      max_cloud: document.getElementById('maxCloud').value
+    })
+  })
+  .then(r => r.json())
+  .then(d => {
+    document.getElementById('loadBox').style.display = 'none';
+    document.getElementById('runBtn').disabled = false;
+    if (d.error) { alert('Error: ' + d.error); return; }
+    lastResult = d;
+    showResults(d);
+    showImagesUsed(d);
+    plotOverlay(d.overlay, d.bounds, d.output_style);
+    plotBandLayers(d.band_layers, d.band_layer_labels, d.bounds);
+    showGEE(d.summary.gee_script);
+    tab('results');
+  })
+  .catch(e => {
+    document.getElementById('loadBox').style.display = 'none';
+    document.getElementById('runBtn').disabled = false;
+    alert('Error: ' + e);
+  });
+}
+
+
+// ── SENTINEL-2 IMAGE LIST (choose which scene(s) the classification uses) ──
+let sceneData = [];                 // scenes returned by /api/list_scenes
+let sceneTotal = 0;                 // total matching scenes (not just the ones listed)
+let selectedScenes = new Set();     // ticked scene IDs
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtDate(iso) { const p = (iso || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; }
+
+function getDrawnCoords() {
+  if (!drawnShape) return null;
+  const ll   = drawnShape.getLatLngs();
+  const flat = Array.isArray(ll[0]) && ll[0].length && typeof ll[0][0] === 'object' && ll[0][0].lat !== undefined ? ll[0] : ll;
+  return flat.map(p => [p.lng, p.lat]);
+}
+
+function getSelectedScenes() { return Array.from(selectedScenes); }
+
+function updateSceneSummary() {
+  const n = selectedScenes.size, shown = sceneData.length;
+  document.getElementById('sceneCounter').innerHTML =
+    `${n} of ${shown} products selected <span>(${sceneTotal} total)</span>`;
+  document.getElementById('sceneAll').checked = shown > 0 && n === shown;
+  document.getElementById('sceneNote').textContent = n
+    ? `${n} image${n > 1 ? 's' : ''} will be used — Classify uses only ${n > 1 ? 'these (median of the selected images)' : 'this image'}; the date range is ignored.`
+    : 'No image selected — Classify will use all matching scenes in the date range (median composite).';
+}
+
+function toggleScene(id, on) {
+  if (on) selectedScenes.add(id); else selectedScenes.delete(id);
+  updateSceneSummary();
+}
+
+function selectAllScenes(on) {
+  sceneData.forEach(s => on ? selectedScenes.add(s.id) : selectedScenes.delete(s.id));
+  document.querySelectorAll('.scene-cb').forEach(cb => cb.checked = on);
+  updateSceneSummary();
+}
+
+function toggleSceneDetails(i) {
+  const el = document.getElementById('scene-det-' + i);   // i = 'p0', 'u0', ...
+  el.style.display = el.style.display === 'block' ? 'none' : 'block';
+}
+
+function resetScenes() {
+  sceneData = []; sceneTotal = 0; selectedScenes = new Set();
+  const w = document.getElementById('sceneWrap');
+  if (w) { w.style.display = 'none'; document.getElementById('sceneList').innerHTML = ''; }
+}
+
+function renderScenes() {
+  const mode = document.getElementById('sceneSort').value;
+  const list = sceneData.slice();
+  if (mode === 'cloud') list.sort((a, b) => (a.cloud ?? 999) - (b.cloud ?? 999));
+  document.getElementById('sceneList').innerHTML = list.map((s, i) => sceneCardHTML(s, 'p', i, true)).join('');
+  updateSceneSummary();
+}
+
+function findScenes() {
+  const coords = getDrawnCoords();
+  if (!coords) { alert('Draw a study area first!'); return; }
+  const btn = document.getElementById('findBtn');
+  btn.disabled = true; btn.textContent = 'Searching images…';
+  const dFrom = document.getElementById('dateFrom').value;
+  const dTo   = document.getElementById('dateTo').value;
+  const mCloud = document.getElementById('maxCloud').value;
+
+  fetch('/api/list_scenes', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ coordinates: coords, date_from: dFrom, date_to: dTo, max_cloud: mCloud })
+  })
+  .then(r => r.json())
+  .then(d => {
+    btn.disabled = false; btn.textContent = '🛰️ Find Sentinel-2 images';
+    if (d.error) { alert('Error: ' + d.error); return; }
+    sceneData = d.scenes || []; sceneTotal = d.total || 0; selectedScenes = new Set();
+    document.getElementById('sceneChips').innerHTML =
+      `<span class="chip">Cloud coverage ≤ ${esc(mCloud)}%</span>` +
+      `<span class="chip">Sensing date from ${esc(fmtDate(dFrom))} to ${esc(fmtDate(dTo))}</span>` +
+      `<span class="chip">SENTINEL-2</span>`;
+    document.getElementById('sceneWrap').style.display = 'block';
+    renderScenes();
+  })
+  .catch(e => {
+    btn.disabled = false; btn.textContent = '🛰️ Find Sentinel-2 images';
+    alert('Error: ' + e);
+  });
+}
+
+// Shared scene-card markup (picker list and the Results "Images used" list)
+function sceneCardHTML(s, idPrefix, i, withCheckbox) {
+  return `
+    <div class="scene-card">
+      <div class="scene-top">
+        ${withCheckbox ? `<input type="checkbox" class="scene-cb" value="${esc(s.id)}" ${selectedScenes.has(s.id) ? 'checked' : ''} onchange="toggleScene(this.value, this.checked)"/>` : ''}
+        <div class="scene-info">
+          <div class="scene-name">${esc(s.id)}</div>
+          <div class="scene-meta">🛰️ SENTINEL-2 · MSI · ☁ ${s.cloud == null ? '—' : esc(s.cloud) + '%'} · 📅 ${esc(s.date)}</div>
+        </div>
+        ${s.thumb ? `<img class="scene-thumb" src="${esc(s.thumb)}" alt="preview" loading="lazy"/>` : '<div class="scene-thumb"></div>'}
+      </div>
+      <div class="scene-foot"><button class="scene-btn" onclick="toggleSceneDetails('${idPrefix}${i}')">Product details</button></div>
+      <div class="scene-details" id="scene-det-${idPrefix}${i}">
+        Satellite: ${esc(s.satellite || '—')}<br/>MGRS tile: ${esc(s.tile || '—')}<br/>Acquired (UTC): ${esc(s.date)}<br/>Cloud cover: ${s.cloud == null ? '—' : esc(s.cloud) + '%'}<br/>ID: ${esc(s.id)}
+      </div>
+    </div>`;
+}
+
+function showImagesUsed(d) {
+  const list = d.scenes_used || [];
+  const total = d.summary.image_count;
+  document.getElementById('usedList').innerHTML = list.length
+    ? list.map((s, i) => sceneCardHTML(s, 'u', i, false)).join('')
+    : '<div class="scene-note">Image details are not available for this run.</div>';
+  document.getElementById('usedCounter').innerHTML =
+    `${total} image${total === 1 ? '' : 's'} used` + (list.length && total > list.length ? ` <span>(showing newest ${list.length})</span>` : '');
+}
+
+// ── MODEL INFO (loaded from the server; no accuracy/AUC shown) ──
+function algoName(label) { return (label || '').replace(/\s*\(.*\)\s*$/, '') || '—'; }
+fetch('/api/model_info').then(r => r.json()).then(({model: m}) => {
+  document.getElementById('dp-algo').textContent = algoName(m.label);
+  document.getElementById('dp-n').textContent    = m.n_samples ? Number(m.n_samples).toLocaleString() : 'Not available';
+}).catch(() => {});
+
+// ── SHOW RESULTS ──────────────────────────────────────────
+function showResults(d) {
+  const s = d.summary;
+  const c = s.classes;
+  document.getElementById('res-empty').style.display   = 'none';
+  document.getElementById('res-content').style.display = 'block';
+  document.getElementById('r-name').textContent  = d.model.label;
+  document.getElementById('r-sub').style.display = 'none';
+  document.getElementById('r-daterange').textContent = `📅 ${s.date_from} → ${s.date_to}  ·  ${s.image_count} image(s) used`;
+  document.getElementById('r-pct').textContent   = s.coverage_pct + '%';
+  document.getElementById('r-ha').textContent    = s.coverage_ha + ' ha';
+  document.getElementById('r-total').textContent = s.total_points.toLocaleString() + ' px';
+  document.getElementById('r-ts').textContent    = s.timestamp;
+  tip(`✅ Done — <b>${c.seagrass.pixels.toLocaleString()} seagrass pixels</b> (${s.coverage_pct}% coverage)`);
+  if (d.run_id) loadComparable(d.run_id);
+}
+
+// ── PLOT PIXEL OVERLAY (classification result — toggleable in layer control) ──
+let overlayLayerRef = null;
+let overlayRegisteredInControl = false;
+function plotOverlay(overlayBase64, bounds, outputStyle) {
+  pointLayer.clearLayers();
+  if (overlayLayerRef && map.hasLayer(overlayLayerRef)) map.removeLayer(overlayLayerRef);
+
+  const imgUrl = 'data:image/png;base64,' + overlayBase64;
+  overlayLayerRef = L.imageOverlay(imgUrl, bounds, { opacity: 0.92, className: outputStyle === 'smooth' ? 'seagrass-overlay-crisp' : 'seagrass-overlay-pixel' });
+  overlayLayerRef.addTo(pointLayer);
+  pointLayer.addTo(map);                                   // visible (checked) by default
+
+  if (!overlayRegisteredInControl) {
+    layersControl.addOverlay(pointLayer, 'Classification Result');
+    overlayRegisteredInControl = true;
+  }
+  map.fitBounds(bounds);
+}
+
+// ── BAND / INDEX LAYERS (RGB composite, NDVI, NDWI, individual bands) ──
+// Added to the layer control as toggleable overlays after each Classify
+// run — same AOI/date range as the classification, at native 10m
+// resolution. Order matches the order they appear in the layer control.
+const BAND_LAYER_ORDER = ['rgb', 'ndvi', 'ndwi', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b11', 'b12'];
+
+let bandLayerRefs = {};
+function plotBandLayers(bandLayers, labels, bounds) {
+  // Remove whatever band layers came from a previous run, from both the
+  // control and the map (in case one was left checked/visible).
+  Object.values(bandLayerRefs).forEach(layer => {
+    layersControl.removeLayer(layer);
+    if (map.hasLayer(layer)) map.removeLayer(layer);
+  });
+  bandLayerRefs = {};
+  if (!bandLayers) return;
+
+  BAND_LAYER_ORDER.forEach(key => {
+    if (!bandLayers[key]) return;
+    const imgUrl = 'data:image/png;base64,' + bandLayers[key];
+    const layer = L.imageOverlay(imgUrl, bounds, { opacity: 1.0 });
+    bandLayerRefs[key] = layer;
+    layersControl.addOverlay(layer, (labels && labels[key]) || key.toUpperCase());
+  });
+}
+
+// ── GEE SCRIPT ────────────────────────────────────────────
+function showGEE(script) {
+  document.getElementById('geeCode').textContent = script;
+  document.getElementById('geeWrap').classList.add('show');
+  document.getElementById('gee-empty').style.display = 'none';
+}
+function copyGEE() {
+  navigator.clipboard.writeText(document.getElementById('geeCode').textContent).then(() => {
+    const b = document.getElementById('copyBtn');
+    b.textContent = '✅ Copied to clipboard!';
+    setTimeout(() => b.textContent = '📋 Copy Script → Open GEE', 2200);
+  });
+}
+
+// ── EXPORT MAP / REPORTS ───────────────────────────────────
+// Files are built on the server from the saved classification of this run, so what you
+// download always matches what was drawn on the map and the numbers in the Results tab.
+function exportMap(fmt) {
+  if (!lastResult || !lastResult.run_id) { alert('Run a classification first.'); return; }
+  window.location.href = `/api/export_map/${lastResult.run_id}?format=${encodeURIComponent(fmt)}`;
+}
+function downloadReport() {
+  if (!lastResult || !lastResult.run_id) { alert('Run a classification first.'); return; }
+  window.location.href = `/api/report/${lastResult.run_id}`;
+}
+function downloadComparison() {
+  const sel = document.getElementById('cmpSelect');
+  if (!lastResult || !sel.value) return;
+  window.location.href = `/api/report_compare?a=${encodeURIComponent(sel.value)}&b=${lastResult.run_id}`;
+}
+// Earlier runs over the identical drawn area = candidates for a two-date comparison
+function loadComparable(runId) {
+  const sel = document.getElementById('cmpSelect'), btn = document.getElementById('cmpBtn'), hint = document.getElementById('cmpHint');
+  sel.style.display = 'none'; btn.disabled = true; sel.innerHTML = '';
+  fetch('/api/runs?same_aoi_as=' + runId).then(r => r.json()).then(({runs}) => {
+    if (!runs || !runs.length) { hint.style.display = 'block'; return; }
+    hint.style.display = 'none';
+    sel.innerHTML = runs.map(r => `<option value="${r.run_id}">Run #${r.run_id} · ${esc(r.date_from)} → ${esc(r.date_to)} · ${r.seagrass_ha} ha</option>`).join('');
+    sel.style.display = 'block'; btn.disabled = false;
+  }).catch(() => {});
+}
+
+// ── UTIL ──────────────────────────────────────────────────
+function tip(msg) {
+  document.getElementById('mapTip').innerHTML = msg;
+}
+showView('home');
+</script>
+</body>
+</html>
